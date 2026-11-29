@@ -9,7 +9,6 @@ import com.mojang.logging.LogUtils;
 import cpw.mods.jarhandling.JarContents;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -48,15 +47,16 @@ public class JarInJarDependencyLocator implements IDependencyLocator {
 
     record EmbeddedJarKey(IModFile modFile, Path path) {}
 
+    private final Map<EmbeddedJarKey, IModFile> createdModFiles = new HashMap<>();
+
     @Override
     public void scanMods(List<IModFile> loadedMods, IDiscoveryPipeline pipeline) {
-        Map<EmbeddedJarKey, IModFile> createdModFiles = new HashMap<>();
         Set<IModFile> loadedDependencies = Collections.newSetFromMap(new IdentityHashMap<>());
         try {
             List<IModFile> dependenciesToLoad = JarSelector.detectAndSelect(
                     loadedMods,
                     this::loadResourceFromModFile,
-                    (file, path) -> loadModFileFrom(file, path, pipeline, createdModFiles),
+                    (file, path) -> loadModFileFrom(file, path, pipeline),
                     this::identifyMod,
                     this::exception);
 
@@ -76,22 +76,11 @@ public class JarInJarDependencyLocator implements IDependencyLocator {
                     mf.close();
                 }
             }
+            createdModFiles.clear();
         }
     }
 
-    /**
-     * @deprecated No longer called by {@link #scanMods}, so overriding it has no effect.
-     */
-    @Deprecated
     protected Optional<IModFile> loadModFileFrom(IModFile file, final Path path, IDiscoveryPipeline pipeline) {
-        return loadModFileFrom(file, path, pipeline, new HashMap<>());
-    }
-
-    private Optional<IModFile> loadModFileFrom(
-            IModFile file,
-            final Path path,
-            IDiscoveryPipeline pipeline,
-            Map<EmbeddedJarKey, IModFile> createdModFiles) {
         var innerModFile = createdModFiles.computeIfAbsent(new EmbeddedJarKey(file, path), ignored -> {
             var cachedPath = extractToCache(file, path);
             try {
@@ -164,15 +153,11 @@ public class JarInJarDependencyLocator implements IDependencyLocator {
     }
 
     private static void moveIntoCache(Path tempFile, Path cachedPath) throws IOException {
-        Files.createDirectories(cachedPath.getParent());
-        try {
-            Files.move(tempFile, cachedPath);
-        } catch (FileAlreadyExistsException e) {
-            // Another game instance sharing this directory might have the existing file open, so we only replace it if it looks truncated
-            if (Files.size(cachedPath) != Files.size(tempFile)) {
-                Files.move(tempFile, cachedPath, StandardCopyOption.REPLACE_EXISTING);
-            }
+        if (Files.exists(cachedPath) && Files.size(cachedPath) == Files.size(tempFile)) {
+            return;
         }
+        Files.createDirectories(cachedPath.getParent());
+        Files.move(tempFile, cachedPath, StandardCopyOption.REPLACE_EXISTING);
     }
 
     protected ModLoadingException exception(Collection<JarSelector.ResolutionFailureInformation<IModFile>> failedDependencies) {

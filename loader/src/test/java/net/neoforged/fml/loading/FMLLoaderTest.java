@@ -11,20 +11,18 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.electronwill.nightconfig.core.Config;
-import java.nio.file.FileSystem;
+import java.nio.file.FileSystemNotFoundException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.nio.file.spi.FileSystemProvider;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.zip.ZipFile;
 import net.neoforged.fml.ModLoader;
 import net.neoforged.fml.ModLoadingException;
@@ -249,7 +247,6 @@ class FMLLoaderTest extends LauncherTest {
         }
 
         @Test
-        @SuppressWarnings("unchecked")
         void testJarInJarExtractsToDiskAndClosesUnusedJars() throws Exception {
             installation.setupProductionClient();
             installation.setupModInModsFolder("superseded_mod", "2.0");
@@ -269,41 +266,36 @@ class FMLLoaderTest extends LauncherTest {
                     .withJarInJar(new ContainedJarIdentifier("modgroup", "shared_dep"), range1To2V15, child -> child.withMod("shared_dep", "1.5"))
                     .build();
 
-            var unionProvider = FileSystemProvider.installedProviders().stream()
-                    .filter(p -> p.getScheme().equals("union"))
-                    .findFirst()
-                    .orElseThrow();
-            var unionFsField = unionProvider.getClass().getDeclaredField("fileSystems");
-            unionFsField.setAccessible(true);
-            var unionFsMap = (Map<String, FileSystem>) unionFsField.get(unionProvider);
-            Set<String> baselineUnionKeys = new HashSet<>(unionFsMap.keySet());
+            List<JarContentsRecordingReader.RecordedJar> recorded = new ArrayList<>();
+            try (var ignored = JarContentsRecordingReader.recordTo(recorded)) {
+                var result = launchAndLoad("forgeclient");
+                assertThat(result.issues()).isEmpty();
+                assertEquals("1.5", result.loadedMods().get("shared_dep").versionString());
+                assertEquals("2.0", result.loadedMods().get("superseded_mod").versionString());
 
-            var jijProvider = FileSystemProvider.installedProviders().stream()
-                    .filter(p -> p.getScheme().equals("jij"))
-                    .findFirst()
-                    .orElseThrow();
-            var jijFsField = jijProvider.getClass().getSuperclass().getDeclaredField("fileSystems");
-            jijFsField.setAccessible(true);
-            var jijFsMap = (Map<String, FileSystem>) jijFsField.get(jijProvider);
+                var primaryPath = result.loadedMods().get("shared_dep").getFile().getFilePath();
+                assertEquals("file", primaryPath.toUri().getScheme());
+                assertThat(primaryPath).startsWith(FMLPaths.JIJ_CACHEDIR.get());
 
-            var result = launchAndLoad("forgeclient");
-            assertThat(result.issues()).isEmpty();
-            assertEquals("1.5", result.loadedMods().get("shared_dep").versionString());
-            assertEquals("2.0", result.loadedMods().get("superseded_mod").versionString());
+                var jijCandidates = recorded.stream()
+                        .filter(r -> r.attributes().parent() != null)
+                        .toList();
+                assertThat(jijCandidates).hasSize(3);
+                assertThat(jijCandidates).allSatisfy(r -> {
+                    assertEquals("file", r.primaryPath().toUri().getScheme());
+                    assertThat(r.primaryPath()).startsWith(FMLPaths.JIJ_CACHEDIR.get());
+                    assertNotNull(r.manifestUri());
+                });
 
-            var primaryPath = result.loadedMods().get("shared_dep").getFile().getFilePath();
-            assertEquals("file", primaryPath.toUri().getScheme());
-            assertThat(primaryPath).startsWith(FMLPaths.JIJ_CACHEDIR.get());
-            assertThat(jijFsMap).isEmpty();
-
-            Set<String> newUnionKeys = new HashSet<>(unionFsMap.keySet());
-            newUnionKeys.removeAll(baselineUnionKeys);
-            assertThat(newUnionKeys).anyMatch(key -> key.contains("/.cache/jij/") && key.contains("/shared_dep-1.5.jar"));
-            assertThat(newUnionKeys).anyMatch(key -> key.contains("/mods/superseded_mod-2.0.jar"));
-            // shared_dep-1.0 lost version selection and the nested superseded_mod-1.0 lost to the copy in mods/, so both must be closed
-            assertThat(newUnionKeys)
-                    .filteredOn(key -> key.contains("/.cache/jij/"))
-                    .allMatch(key -> key.contains("/shared_dep-1.5.jar"));
+                // shared_dep-1.0 lost version selection and the nested superseded_mod-1.0 lost to the copy in mods/, so both must be closed
+                for (var candidate : jijCandidates) {
+                    if (candidate.primaryPath().getFileName().toString().equals("shared_dep-1.5.jar")) {
+                        assertNotNull(FileSystems.getFileSystem(candidate.manifestUri()));
+                    } else {
+                        assertThrows(FileSystemNotFoundException.class, () -> FileSystems.getFileSystem(candidate.manifestUri()));
+                    }
+                }
+            }
         }
 
         @Test
