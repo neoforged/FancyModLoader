@@ -252,6 +252,7 @@ final class GlRenderBackend extends ELSRenderBackend {
 
     @Override
     public void close() {
+        super.close();
         this.quadAutoIndexBuffer.close();
         SDLVideo.SDL_GL_DestroyContext(this.glContext);
     }
