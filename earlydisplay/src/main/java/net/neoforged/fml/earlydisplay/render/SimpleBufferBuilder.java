@@ -319,8 +319,9 @@ public class SimpleBufferBuilder implements Closeable {
      */
     @Override
     public void close() {
-        ALLOCATOR.free(bufferAddr);
-        bufferAddr = MemoryUtil.NULL;
+        this.gpuBuffer.close();
+        ALLOCATOR.free(this.bufferAddr);
+        this.bufferAddr = MemoryUtil.NULL;
     }
 
     public record Result(VertexFormat format, int firstVertex, int vertexCount, int indexCount, boolean indexed) {}

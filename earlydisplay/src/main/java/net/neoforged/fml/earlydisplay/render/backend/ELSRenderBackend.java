@@ -50,7 +50,9 @@ public abstract class ELSRenderBackend implements AutoCloseable {
     public abstract void guardResourceCleanup(Runnable cleanupTask);
 
     @Override
-    public abstract void close();
+    public void close() {
+        this.screenSizeUbo.close();
+    }
 
     public abstract String name();
 
