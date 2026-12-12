@@ -27,6 +27,7 @@ import org.lwjgl.sdl.SDLEvents;
 import org.lwjgl.sdl.SDLMisc;
 import org.lwjgl.sdl.SDLMouse;
 import org.lwjgl.sdl.SDLScancode;
+import org.lwjgl.sdl.SDLVideo;
 import org.lwjgl.sdl.SDL_Event;
 import org.lwjgl.sdl.SDL_KeyboardEvent;
 import org.lwjgl.sdl.SDL_MouseButtonEvent;
@@ -244,8 +245,9 @@ final class ErrorDisplayWindow extends AbstractEarlyScreen {
     void handleCursorPos(long window, SDL_MouseMotionEvent event) {
         if (window != this.backend.getWindowHandle()) return;
 
-        this.mouseX = (event.x() - offsetX) / scale;
-        this.mouseY = (event.y() - offsetY) / scale;
+        float density = SDLVideo.SDL_GetWindowPixelDensity(window);
+        this.mouseX = (event.x() * density - offsetX) / scale;
+        this.mouseY = (event.y() * density - offsetY) / scale;
         if (draggingScrollbar) {
             dragScrollbar(this.mouseY);
         }
