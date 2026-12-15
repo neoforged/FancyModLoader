@@ -7,10 +7,12 @@ package net.neoforged.fml.javafmlmod;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.EventBusErrorMessage;
@@ -95,11 +97,17 @@ public class FMLModContainer extends ModContainer {
                 var constructor = constructors[0];
 
                 // Allowed arguments for injection via constructor
-                Map<Class<?>, Object> allowedConstructorArgs = Map.of(
+                Map<Class<?>, Object> allowedConstructorArgs = new HashMap<>(Map.of(
                         IEventBus.class, eventBus,
                         ModContainer.class, this,
                         FMLModContainer.class, this,
-                        Dist.class, FMLLoader.getCurrent().getDist());
+                        Dist.class, FMLLoader.getCurrent().getDist()));
+
+                for (Map.Entry<Class<?>, Function<ModContainer, ?>> injectable : FMLLoader.getCurrent()
+                        .getBindings().getModConstructorInjectables().entrySet()) {
+                    if (allowedConstructorArgs.containsKey(injectable.getKey())) continue;
+                    allowedConstructorArgs.put(injectable.getKey(), injectable.getValue().apply(this));
+                }
 
                 var parameterTypes = constructor.getParameterTypes();
                 Object[] constructorArgs = new Object[parameterTypes.length];
