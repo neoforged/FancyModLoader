@@ -105,8 +105,7 @@ public class FMLModContainer extends ModContainer {
 
                 for (Map.Entry<Class<?>, Function<ModContainer, ?>> injectable : FMLLoader.getCurrent()
                         .getBindings().getModConstructorInjectables().entrySet()) {
-                    if (allowedConstructorArgs.containsKey(injectable.getKey())) continue;
-                    allowedConstructorArgs.put(injectable.getKey(), injectable.getValue().apply(this));
+                    allowedConstructorArgs.putIfAbsent(injectable.getKey(), injectable.getValue().apply(this));
                 }
 
                 var parameterTypes = constructor.getParameterTypes();
