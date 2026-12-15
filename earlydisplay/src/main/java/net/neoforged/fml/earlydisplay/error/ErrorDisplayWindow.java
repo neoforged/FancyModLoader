@@ -246,6 +246,9 @@ final class ErrorDisplayWindow extends AbstractEarlyScreen {
         if (window != this.backend.getWindowHandle()) return;
 
         float density = SDLVideo.SDL_GetWindowPixelDensity(window);
+        if (density <= 0f) {
+            density = 1f;
+        }
         this.mouseX = (event.x() * density - offsetX) / scale;
         this.mouseY = (event.y() * density - offsetY) / scale;
         if (draggingScrollbar) {
