@@ -12,7 +12,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.EventBusErrorMessage;
@@ -103,9 +102,9 @@ public class FMLModContainer extends ModContainer {
                         FMLModContainer.class, this,
                         Dist.class, FMLLoader.getCurrent().getDist()));
 
-                for (Map.Entry<Class<?>, Function<ModContainer, ?>> injectable : FMLLoader.getCurrent()
-                        .getBindings().getModConstructorInjectables().entrySet()) {
-                    allowedConstructorArgs.putIfAbsent(injectable.getKey(), injectable.getValue().apply(this));
+                for (Map.Entry<Class<?>, ?> injectable : FMLLoader.getCurrent()
+                        .getBindings().getModConstructorInjectables(this).entrySet()) {
+                    allowedConstructorArgs.putIfAbsent(injectable.getKey(), injectable.getValue());
                 }
 
                 var parameterTypes = constructor.getParameterTypes();

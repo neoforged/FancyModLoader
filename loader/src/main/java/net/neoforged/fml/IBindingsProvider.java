@@ -6,7 +6,6 @@
 package net.neoforged.fml;
 
 import java.util.Map;
-import java.util.function.Function;
 import net.neoforged.bus.api.IEventBus;
 import org.jetbrains.annotations.ApiStatus;
 
@@ -14,11 +13,11 @@ import org.jetbrains.annotations.ApiStatus;
 public interface IBindingsProvider {
     IEventBus getGameBus();
 
-    /// {@return a map of additional constructor-injectable arguments for mod containers} Mod containers may use this
-    /// to provide additional arguments that may be injected into mod class constructors. 
+    /// {@return a map of additional constructor-injectable arguments for a given mod container} Mod containers may use 
+    /// this to provide additional arguments that may be injected into mod class constructors. 
     /// 
     /// Duplicates of any built-in constructor-injectable argument types are ignored. 
-    default Map<Class<?>, Function<ModContainer, ?>> getModConstructorInjectables() {
+    default Map<Class<?>, ?> getModConstructorInjectables(ModContainer modContainer) {
         return Map.of();
     }
 }
