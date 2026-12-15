@@ -14,7 +14,7 @@ changelog {
 gradleutils.version {
     branches {
         suffixBranch()
-        suffixExemptedBranchPatterns = [/1\.\d+\.\d+/]
+        suffixExemptedBranchPatterns = [/\d+\.\d+\.(x|\d)+/, /\d+\.x/]
     }
 }
 
