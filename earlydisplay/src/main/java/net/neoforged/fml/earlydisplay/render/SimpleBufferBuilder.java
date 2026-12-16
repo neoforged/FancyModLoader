@@ -319,7 +319,9 @@ public class SimpleBufferBuilder implements Closeable {
      */
     @Override
     public void close() {
-        this.gpuBuffer.close();
+        if (this.gpuBuffer != null) {
+            this.gpuBuffer.close();
+        }
         ALLOCATOR.free(this.bufferAddr);
         this.bufferAddr = MemoryUtil.NULL;
     }
