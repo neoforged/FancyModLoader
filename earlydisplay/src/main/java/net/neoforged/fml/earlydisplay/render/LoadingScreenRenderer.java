@@ -69,7 +69,7 @@ public final class LoadingScreenRenderer extends AbstractEarlyScreen {
         this.backend.releaseContextOwnership();
 
         if (setupAutoRender) {
-            this.automaticRendering = scheduler.scheduleWithFixedDelay(this::renderAutomatic, 50, 50, TimeUnit.MILLISECONDS);
+            this.automaticRendering = scheduler.scheduleWithFixedDelay(this::renderWithContext, 50, 50, TimeUnit.MILLISECONDS);
         } else {
             this.automaticRendering = new CompletableFuture<>();
             this.automaticRendering.cancel(true);
@@ -78,7 +78,8 @@ public final class LoadingScreenRenderer extends AbstractEarlyScreen {
         scheduler.scheduleWithFixedDelay(() -> animationFrame++, 1, 50, TimeUnit.MILLISECONDS);
     }
 
-    private void renderAutomatic() {
+    /** Renders a frame with the early window's own context before handoff to Minecraft. */
+    public void renderWithContext() {
         if (!this.renderLock.tryAcquire()) {
             return;
         }
@@ -86,15 +87,14 @@ public final class LoadingScreenRenderer extends AbstractEarlyScreen {
             this.backend.acquireContextOwnership(false);
             this.renderToScreen();
         } finally {
-            this.backend.releaseContextOwnership(); // we release the gl context IF we're running off the main thread
+            this.backend.releaseContextOwnership();
             this.renderLock.release();
             rendered = true;
         }
     }
 
     /**
-     * Runs window event processing without allowing it to overlap background rendering. This is necessary on macOS,
-     * where dispatching a resize event updates the OpenGL context used by the render thread.
+     * Runs window event processing without allowing it to overlap background rendering.
      */
     public void runWithBackgroundRenderingPaused(Runnable task) {
         this.renderLock.acquireUninterruptibly();

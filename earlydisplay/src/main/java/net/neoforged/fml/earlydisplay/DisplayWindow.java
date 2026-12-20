@@ -60,6 +60,7 @@ import org.lwjgl.sdl.SDL_MessageBoxData;
 import org.lwjgl.sdl.SDL_Rect;
 import org.lwjgl.sdl.SDL_Surface;
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.Platform;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -68,11 +69,8 @@ import org.slf4j.LoggerFactory;
  * It is called from the ModDirTransformerDiscoverer, the soonest method that ModLauncher calls into Forge code.
  * In this way, we can be sure that this will not run before any transformer or injection.
  * <p>
- * The window itself is spun off into a secondary thread, and is handed off to the main game by Forge.
- * <p>
- * Because it is created so early, this thread will "absorb" the context from OpenGL.
- * Therefore, it is of utmost importance that the Context is made Current for the main thread before handoff,
- * otherwise OS X will crash out.
+ * Before handoff to Minecraft, the loading screen renders in the background except on macOS,
+ * where the main thread handles both SDL events and rendering.
  * <p>
  * Based on the prior ClientVisualization, with some personal touches.
  */
@@ -206,12 +204,21 @@ public class DisplayWindow implements ImmediateWindowProvider {
             backendSetupFinished.set(true);
             backendFailFuture.cancel(false);
         }
-        this.rendererFuture = this.renderScheduler.schedule(() -> {
-            backend.acquireContextOwnership(true);
-            return this.setupRenderer(() -> backend, true);
-        }, 1, TimeUnit.MILLISECONDS);
+        if (Platform.get() == Platform.MACOSX) {
+            // After a window update, SDL_GL_SwapWindow can synchronously dispatch to the main queue.
+            // Swapping on the worker would then hold the render lock while periodicTick waits for it.
+            var renderer = this.setupRenderer(() -> backend, false);
+            this.rendererFuture = CompletableFuture.completedFuture(renderer);
+            this.repaintTick = renderer::renderWithContext;
+        } else {
+            this.rendererFuture = this.renderScheduler.schedule(() -> {
+                backend.acquireContextOwnership(true);
+                return this.setupRenderer(() -> backend, true);
+            }, 1, TimeUnit.MILLISECONDS);
+        }
 
         updateProgress("Initializing Game Graphics");
+        this.repaintTick.run();
     }
 
     private LoadingScreenRenderer setupRenderer(Supplier<ELSRenderBackend> backend, boolean setupAutoRender) {
