@@ -90,5 +90,5 @@
   "fml.button.open.crashreport": "Abrir relatório de crash",
   "fml.button.open.mods.folder": "Abrir Pasta de Mods",
   "fml.button.quit": "Sair do jogo",
-  "fml.modloadingissue.mixin.fail": "Mixin application of {0} from {100,modinfo,name} ({100,modinfo,id}) has failed\n§7{102,exc,msg}"
+  "fml.modloadingissue.mixin.fail": "A aplicação do mixin {0} de {100,modinfo,name} ({100,modinfo,id}) falhou\\\n§7{102,exc,msg}"
 }
