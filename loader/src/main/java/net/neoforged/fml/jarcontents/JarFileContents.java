@@ -5,6 +5,7 @@
 
 package net.neoforged.fml.jarcontents;
 
+import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -26,17 +27,52 @@ import java.util.jar.Manifest;
 import net.neoforged.fml.util.PathPrettyPrinting;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
 
 @ApiStatus.Internal
 public final class JarFileContents implements JarContents {
+    private static final Logger LOGGER = LogUtils.getLogger();
+
     private final Path path;
     private final JarFile jarFile;
     private final Manifest jarManifest;
+
+    private final Object indexLock = new Object();
+    private volatile boolean indexInitialized;
+    @Nullable
+    private CentralDirectoryIndex index;
+
+    @Nullable
+    private JarFile baseVersionJar;
 
     public JarFileContents(Path path) throws IOException {
         this.path = path;
         this.jarFile = new JarFile(path.toFile(), true, JarFile.OPEN_READ, JarFile.runtimeVersion());
         this.jarManifest = Objects.requireNonNullElse(this.jarFile.getManifest(), EmptyManifest.INSTANCE);
+    }
+
+    @Nullable
+    private CentralDirectoryIndex getIndex() {
+        if (!indexInitialized) {
+            synchronized (indexLock) {
+                if (!indexInitialized) {
+                    try {
+                        index = CentralDirectoryIndex.build(path);
+                        if (index != null && jarFile.isMultiRelease()) {
+                            baseVersionJar = new JarFile(path.toFile(), true, JarFile.OPEN_READ, JarFile.baseVersion());
+                        }
+                    } catch (IOException e) {
+                        LOGGER.debug("Failed to index {}, folders will be listed by scanning it", path, e);
+                        if (index != null) {
+                            index.close();
+                            index = null;
+                        }
+                    }
+                    indexInitialized = true;
+                }
+            }
+        }
+        return index;
     }
 
     @Override
@@ -93,7 +129,7 @@ public final class JarFileContents implements JarContents {
         if (entry == null || entry.isDirectory()) {
             return null;
         }
-        return new JarEntryResource(entry, false);
+        return new JarEntryResource(jarFile, entry.getName(), entry, false);
     }
 
     @Override
@@ -145,7 +181,15 @@ public final class JarFileContents implements JarContents {
     public void visitContent(String startingFolder, JarResourceVisitor visitor) {
         startingFolder = PathNormalization.normalizeFolderPrefix(startingFolder);
 
-        var resource = new JarEntryResource(null, true);
+        if (!startingFolder.isEmpty()) {
+            var index = getIndex();
+            if (index != null) {
+                visitContentWithIndex(index, startingFolder, visitor);
+                return;
+            }
+        }
+
+        var resource = new JarEntryResource(jarFile, null, null, true);
         var it = jarFile.entries().asIterator();
         while (it.hasNext()) {
             var entry = it.next();
@@ -158,43 +202,79 @@ public final class JarFileContents implements JarContents {
             }
 
             var relativePath = PathNormalization.normalize(entry.getName());
+            resource.name = entry.getName();
             resource.entry = entry;
             visitor.visit(relativePath, resource);
         }
     }
 
+    private void visitContentWithIndex(CentralDirectoryIndex index, String startingFolder, JarResourceVisitor visitor) {
+        var resource = new JarEntryResource(baseVersionJar != null ? baseVersionJar : jarFile, null, null, true);
+        index.forEachWithPrefix(startingFolder, name -> {
+            resource.name = name;
+            resource.entry = null;
+            visitor.visit(name, resource);
+        });
+    }
+
     @Override
     public void close() {
-        try {
-            jarFile.close();
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed to close ZIP-File " + path, e);
+        synchronized (indexLock) {
+            indexInitialized = true;
+            var index = this.index;
+            var baseVersionJar = this.baseVersionJar;
+            this.index = null;
+            this.baseVersionJar = null;
+            // Closes all of them even if one fails.
+            try (jarFile; baseVersionJar; index) {} catch (IOException e) {
+                throw new UncheckedIOException("Failed to close ZIP-File " + path, e);
+            }
         }
     }
 
     private final class JarEntryResource implements JarResource {
+        private final JarFile source;
         private final boolean mutable;
+        private String name;
+        @Nullable
         private JarEntry entry;
 
-        public JarEntryResource(JarEntry entry, boolean mutable) {
+        public JarEntryResource(JarFile source, String name, @Nullable JarEntry entry, boolean mutable) {
+            this.source = source;
+            this.name = name;
             this.entry = entry;
             this.mutable = mutable;
         }
 
-        @Override
-        public InputStream open() throws IOException {
-            return jarFile.getInputStream(entry);
+        private JarEntry entry() throws IOException {
+            if (entry == null) {
+                entry = source.getJarEntry(name);
+                if (entry == null) {
+                    throw new IOException("Entry " + name + " not found in " + path);
+                }
+            }
+            return entry;
         }
 
         @Override
-        public JarResourceAttributes attributes() {
+        public InputStream open() throws IOException {
+            return source.getInputStream(entry());
+        }
+
+        @Override
+        public JarResourceAttributes attributes() throws IOException {
+            var entry = entry();
             return new JarResourceAttributes(entry.getLastModifiedTime(), entry.getSize());
         }
 
         @Override
         public JarResource retain() {
             if (mutable) {
-                return new JarEntryResource(entry, false);
+                try {
+                    return new JarEntryResource(source, name, entry(), false);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
             } else {
                 return this;
             }
