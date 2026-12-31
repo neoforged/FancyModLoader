@@ -17,7 +17,9 @@ dependencies {
     implementation(project(':loader'))
 
     compileOnly("org.jetbrains:annotations:${jetbrains_annotations_version}")
-    implementation(platform("org.lwjgl:lwjgl-bom:${lwjgl_version}"))
+    implementation(platform("org.lwjgl:lwjgl-bom:${lwjgl_version}")) {
+        doNotEndorseStrictVersions()
+    }
     implementation("org.lwjgl:lwjgl")
     implementation("org.lwjgl:lwjgl-sdl")
     implementation("org.lwjgl:lwjgl-opengl")
