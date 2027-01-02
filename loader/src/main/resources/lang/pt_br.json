@@ -1,6 +1,6 @@
 {
   "fml.loadingerrorscreen.errorheader": "Falha ao carregar mods\n{0,choice,1#1 erro encontrado|1<{0} erros encontrados}",
-  "fml.loadingerrorscreen.warningheader": "{0,choice,1#Alerta|1<Alertas} ao carregar mods\n{0,choice,1#Ocorreu 1 alerta|1<Ocorreram {0} alertas} ao carregar os mods",
+  "fml.loadingerrorscreen.warningheader": "{0,choice,1#Aviso|1<Avisos} ao carregar mods\n{0,choice,1#1 aviso encontrado|1<{0} avisos encontrados}",
   "fml.modloadingissue.language.missingversion": "O arquivo de mod {101} requer o language provider {0}:{1,vr} para ser carregado\n§7Versão encontrada: {2,i18n,fml.messages.artifactversion}",
   "fml.modloadingissue.language.missing": "O arquivo de mod {101} requer o language provider {0} para ser carregado",
   "fml.modloading.missingclasses": "Não foi possível encontrar todos os mods declarados no arquivo {3}",
